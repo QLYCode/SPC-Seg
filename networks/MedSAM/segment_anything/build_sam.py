@@ -6,6 +6,7 @@
 # LICENSE file in the root directory of this source tree.
 from functools import partial
 from pathlib import Path
+import os
 import urllib.request
 import torch
 
@@ -58,7 +59,7 @@ sam_model_registry = {
     "vit_b": build_sam_vit_b,
 }
 
-gpu_id =2 # 想用第1张卡就填1；第0张卡填0
+gpu_id = int(os.environ.get("SPC_SEG_GPU", "0"))
 device = torch.device(f"cuda:{gpu_id}" if torch.cuda.is_available() else "cpu")
 def _build_sam(
     encoder_embed_dim,

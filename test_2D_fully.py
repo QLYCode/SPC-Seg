@@ -16,8 +16,7 @@ from torch.utils.data import DataLoader
 
 from dataloaders.dataset import *
 from networks.net_factory import net_factory
-from train_weakly_supervised_BASELINE_PCL import TwoChannelMergeModel
-from train_weakly_supervised_SparseMamba_PCL import ChannelAttention
+from networks.sam_fusion import ChannelAttention, TwoChannelMergeModel
 
 # ─────────────────────────────────────────────
 # 参数
@@ -35,6 +34,8 @@ parser.add_argument('--exp', type=str,
 # umamba swinumamba lkmunet segmamba segmenter unetformer segformer sparsemamba
 parser.add_argument('--model', type=str,
                     default='umamba', help='model_name')
+parser.add_argument('--use_vgam', type=int, default=1,
+                    help='1: 与训练一致, umamba 自动使用 umamba_vgam (VGAM 解码器)')
 parser.add_argument('--fold', type=str,
                     default='fold5', help='fold')
 parser.add_argument('--num_classes', type=int,
@@ -164,7 +165,8 @@ def Inference(FLAGS):
     os.makedirs(test_save_path)
 
     # 模型构建 & 权重加载
-    net = net_factory(net_type=FLAGS.model, in_chns=1, class_num=FLAGS.num_classes)
+    net_type = 'umamba_vgam' if (FLAGS.use_vgam and FLAGS.model == 'umamba') else FLAGS.model
+    net = net_factory(net_type=net_type, in_chns=1, class_num=FLAGS.num_classes)
     net.channel_attention = ChannelAttention(in_channels=2).to(device)
     net.merge_channel     = TwoChannelMergeModel().to(device)
     net.sam_attention     = ChannelAttention(in_channels=256).to(device)

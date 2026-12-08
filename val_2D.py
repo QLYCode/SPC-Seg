@@ -1,3 +1,4 @@
+import os
 import numpy as np
 import torch
 from medpy import metric
@@ -6,8 +7,17 @@ from scipy.ndimage import zoom
 # ─────────────────────────────────────────────
 # 设备
 # ─────────────────────────────────────────────
-gpu_id = 2
+gpu_id = int(os.environ.get("SPC_SEG_GPU", "2"))
 device = torch.device(f"cuda:{gpu_id}" if torch.cuda.is_available() else "cpu")
+
+
+def _model_device(net):
+    """Place validation inputs on the device that owns the model weights."""
+    module = net.module if hasattr(net, "module") else net
+    try:
+        return next(module.parameters()).device
+    except StopIteration:
+        return device
 
 
 # ─────────────────────────────────────────────
@@ -41,7 +51,7 @@ def test_single_volume(image, label, net, classes, patch_size=[256, 256], datase
             slice_ = image[ind, :, :]
             x, y   = slice_.shape
             slice_  = zoom(slice_, (patch_size[0] / x, patch_size[1] / y), order=0)
-            inp = torch.from_numpy(slice_).unsqueeze(0).unsqueeze(0).float().to(device)
+            inp = torch.from_numpy(slice_).unsqueeze(0).unsqueeze(0).float().to(_model_device(net))
             net.eval()
             with torch.no_grad():
                 out  = torch.argmax(torch.softmax(net(inp), dim=1), dim=1).squeeze(0)
@@ -49,7 +59,7 @@ def test_single_volume(image, label, net, classes, patch_size=[256, 256], datase
                 prediction[ind] = pred
     else:
         # 2D 单张推理
-        inp = torch.from_numpy(image).unsqueeze(0).unsqueeze(0).float().to(device)
+        inp = torch.from_numpy(image).unsqueeze(0).unsqueeze(0).float().to(_model_device(net))
         net.eval()
         with torch.no_grad():
             out        = torch.argmax(torch.softmax(net(inp), dim=1), dim=1).squeeze(0)
@@ -62,7 +72,8 @@ def test_single_volume(image, label, net, classes, patch_size=[256, 256], datase
         for i in range(0, classes - 1):
             metric_list.append(calculate_metric_percase(prediction == i, label == i))
     elif datasets in ('../data/MSCMR', '../data/Abandoned-dataset/MSCMR_dataset'):
-        for i in range(1, classes - 1):
+        # MSCMR has three foreground classes (1..classes-1).
+        for i in range(1, classes):
             metric_list.append(calculate_metric_percase(prediction == i, label == i))
     else:
         # ACDC 及其他
@@ -85,7 +96,7 @@ def test_single_volume_ds(image, label, net, classes, patch_size=[256, 256]):
             slice_ = image[ind, :, :]
             x, y   = slice_.shape
             slice_  = zoom(slice_, (patch_size[0] / x, patch_size[1] / y), order=0)
-            inp = torch.from_numpy(slice_).unsqueeze(0).unsqueeze(0).float().to(device)
+            inp = torch.from_numpy(slice_).unsqueeze(0).unsqueeze(0).float().to(_model_device(net))
             net.eval()
             with torch.no_grad():
                 output_main, _, _, _ = net(inp)
@@ -93,7 +104,7 @@ def test_single_volume_ds(image, label, net, classes, patch_size=[256, 256]):
                 pred = zoom(out.cpu().detach().numpy(), (x / patch_size[0], y / patch_size[1]), order=0)
                 prediction[ind] = pred
     else:
-        inp = torch.from_numpy(image).unsqueeze(0).unsqueeze(0).float().to(device)
+        inp = torch.from_numpy(image).unsqueeze(0).unsqueeze(0).float().to(_model_device(net))
         net.eval()
         with torch.no_grad():
             output_main, _, _, _ = net(inp)
@@ -119,7 +130,7 @@ def test_single_volume_cct(image, label, net, classes, patch_size=[256, 256]):
             slice_ = image[ind, :, :]
             x, y   = slice_.shape
             slice_  = zoom(slice_, (patch_size[0] / x, patch_size[1] / y), order=0)
-            inp = torch.from_numpy(slice_).unsqueeze(0).unsqueeze(0).float().to(device)
+            inp = torch.from_numpy(slice_).unsqueeze(0).unsqueeze(0).float().to(_model_device(net))
             net.eval()
             with torch.no_grad():
                 output_main = net(inp)[0]
@@ -127,7 +138,7 @@ def test_single_volume_cct(image, label, net, classes, patch_size=[256, 256]):
                 pred = zoom(out.cpu().detach().numpy(), (x / patch_size[0], y / patch_size[1]), order=0)
                 prediction[ind] = pred
     else:
-        inp = torch.from_numpy(image).unsqueeze(0).unsqueeze(0).float().to(device)
+        inp = torch.from_numpy(image).unsqueeze(0).unsqueeze(0).float().to(_model_device(net))
         net.eval()
         with torch.no_grad():
             output_main, _ = net(inp)

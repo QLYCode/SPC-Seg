@@ -105,7 +105,7 @@ def medsam_inference(medsam_model, img_embed, box_1024, H, W):
 # args = parser.parse_args()
 
 
-gpu_id =2 # 想用第1张卡就填1；第0张卡填0
+gpu_id = int(os.environ.get("SPC_SEG_GPU", "1"))
 device = torch.device(f"cuda:{gpu_id}" if torch.cuda.is_available() else "cpu")
 medsam_model = sam_model_registry["vit_b"](checkpoint="MedSAM/sam_vit_b_01ec64.pth").to(device)
 medsam_model = medsam_model.to(device)

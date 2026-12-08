@@ -1,4 +1,5 @@
 import argparse
+import os
 from random import random
 import numpy as np
 from torch.backends import cudnn
@@ -8,7 +9,7 @@ import torch
 # ─────────────────────────────────────────────
 # 设备
 # ─────────────────────────────────────────────
-gpu_id = 2
+gpu_id = int(os.environ.get("SPC_SEG_GPU", "1"))
 device = torch.device(f"cuda:{gpu_id}" if torch.cuda.is_available() else "cpu")
 
 
@@ -196,6 +197,29 @@ def net_factory(net_type="unet", in_chns=1, class_num=3):
             deep_supervision=False,
         ).to(device)
 
+    elif net_type == "umamba_vgam":
+        # UMamba + VGAM (VA-SAM 解码器); 参数与 umamba 保持一致
+        from networks.umambabot_vgam import UMambaBotVGAM
+        net = UMambaBotVGAM(
+            input_channels=in_chns,
+            n_stages=4,
+            features_per_stage=[32, 64, 128, 256],
+            conv_op=nn.Conv2d,
+            kernel_sizes=[[3, 3], [3, 3], [3, 3], [3, 3]],
+            strides=[1, 2, 2, 2],
+            n_conv_per_stage=[2, 2, 2, 2],
+            num_classes=class_num,
+            n_conv_per_stage_decoder=[2, 2, 2],
+            conv_bias=False,
+            norm_op=nn.BatchNorm2d,
+            norm_op_kwargs={"eps": 1e-5, "momentum": 0.1},
+            nonlin=nn.LeakyReLU,
+            nonlin_kwargs={"inplace": True},
+            deep_supervision=False,
+            vgam_stages=(0, 1, 2),
+            vgam_heads=4,
+        ).to(device)
+
     elif net_type == "lmunet":
         from networks.lkmunet import LKMUNet
         net = LKMUNet(in_channels=in_chns, out_channels=class_num,
@@ -243,4 +267,4 @@ if __name__ == "__main__":
         break  # 只看第一层
 
     flops, params = profile(model, inputs=(inp,))
-    print(f"FLOPs: {flops}, Params: {params}")
+    print(f"FLOPs: {flops}, Params: {params}")

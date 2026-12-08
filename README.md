@@ -5,6 +5,34 @@
 
 The details of the CAPG module are provided in `utils/capg.py`.
 
+## CAPG v2
+
+`utils/capg_v2.py` adds CAPG v2, which replaces the v1 SAM branch with MedSAM pseudo labels:
+
+* box prompts are built from each class scribble plus the prediction components that touch it;
+* MedSAM (`MedSAM/medsam_vit_b.pth`) decodes one mask per class;
+* a reliability gate rejects masks with low recall of the class scribble or high leakage onto other classes' scribbles;
+* the accepted masks are fused with the network prediction (`--capg_fuse sam`), and disagreeing pixels are kept only when the
+  prediction is confident (`--capg_sam_conf 0.9`); the remaining pixels are ignored;
+* the network is supervised on these labels with CE + soft Dice, weighted by `--w_sam 0.5` with a linear ramp-up over
+  `--sam_rampup 3000` iterations.
+
+Train CAPG v2 on ACDC (fold 5):
+
+```bash
+SPC_SEG_GPU=0 python train_weakly_supervised_spc_seg.py --root_path ../data/ACDC --exp capg2_acdc   --fold fold5 --num_classes 4 --base_lr 0.03 --max_iterations 60000 --val_interval 500   --capg_v2 1 --use_vgam 0 --use_vasp 0
+```
+
+Evaluate the saved best model:
+
+```bash
+SPC_SEG_GPU=0 python eval_ablation.py --dataset acdc --exp capg2_acdc --use_vgam 0
+```
+
+The optional VA-SAM modules are switched on with `--use_vasp 1` (adjacent-slice scribble propagation, `utils/vasp.py`;
+`--vasp_v2 1` for the gated variant) and `--use_vgam 1` (VGAM decoder, `networks/vgam.py`).
+`SPC_SEG_GPU` selects the GPU index.
+
 ## Datasets
 
 ### ACDC
@@ -19,7 +47,7 @@ The details of the CAPG module are provided in `utils/capg.py`.
 
 ## Requirements
 
-Download the pretrained [Med-SAM](https://github.com/bowang-lab/MedSAM?tab=readme-ov-file) model [sam_vit_b_01ec64.pth](https://huggingface.co/datasets/Gourieff/ReActor/blob/main/models/sams/sam_vit_b_01ec64.pth), and place it at e.g., `./SPS-Seg/MedSAM`.
+Download the pretrained [Med-SAM](https://github.com/bowang-lab/MedSAM?tab=readme-ov-file) model [sam_vit_b_01ec64.pth](https://huggingface.co/datasets/Gourieff/ReActor/blob/main/models/sams/sam_vit_b_01ec64.pth), and place it at e.g., `./SPS-Seg/MedSAM`. CAPG v2 additionally uses the MedSAM checkpoint `medsam_vit_b.pth` from the [MedSAM](https://github.com/bowang-lab/MedSAM) release, placed at `MedSAM/medsam_vit_b.pth`.
 
 Some important required packages include:
 * Python 3.8
